@@ -1,0 +1,26 @@
+# Project-wide Gradle
+.gradle
+/build
+/local.properties
+
+# Android Studio / IntelliJ
+*.iml
+.idea/
+.idea/caches
+.idea/libraries
+.idea/modules.xml
+.idea/workspace.xml
+.idea/navEditor.xml
+.idea/assetWizardSettings.xml
+
+# Kotlin
+.kotlin
+
+# OS specific
+.DS_Store
+Thumbs.db
+
+# Build artifacts
+/captures
+.externalNativeBuild
+.cxx

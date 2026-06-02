@@ -1,0 +1,31 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="280dp"
+    android:height="280dp"
+    android:viewportWidth="100"
+    android:viewportHeight="100">
+    <!-- Simplified botanical sprig line drawing -->
+    <path
+        android:pathData="M50,85 L50,45"
+        android:strokeWidth="2"
+        android:strokeColor="#403831"
+        android:strokeLineCap="round"/>
+    <path
+        android:pathData="M50,60 C40,55 35,50 30,40"
+        android:strokeWidth="2"
+        android:strokeColor="#403831"
+        android:strokeLineCap="round"/>
+    <path
+        android:pathData="M50,60 C60,55 65,50 70,40"
+        android:strokeWidth="2"
+        android:strokeColor="#403831"
+        android:strokeLineCap="round"/>
+    <path
+        android:pathData="M50,45 C45,35 45,25 50,15 C55,25 55,35 50,45"
+        android:strokeWidth="2"
+        android:strokeColor="#403831"
+        android:fillColor="#00000000"/>
+    <!-- Clay berry -->
+    <path
+        android:pathData="M50,40 A3,3 0 1,1 50,34 A3,3 0 1,1 50,40"
+        android:fillColor="#C97B5A"/>
+</vector>
