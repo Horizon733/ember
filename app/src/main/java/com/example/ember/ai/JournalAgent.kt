@@ -243,15 +243,17 @@ class JournalAgent @Inject constructor(
          * If the answer claims an action but no tool actually succeeded, we show the real tool result instead.
          */
         internal fun checkClaims(answer: String, actionResults: List<String>): String {
-            // TODO (4.1) succeeded = the actionResults that start with "Saved task" or "Reminder set".
-            // TODO (4.2) Answer claims an update/delete (UPDATE_CLAIM)? We have no such tools:
-            //            return the succeeded results joined by "\n" (or all results if none
-            //            succeeded), and NO_CHANGE if that is blank.
-            // TODO (4.3) Answer claims an action (ACTION_CLAIM) but nothing succeeded?
-            //            Return the last action result, or NO_CHANGE if there is none.
-            //            Otherwise return the answer unchanged.  (≈ 8 lines in total)
-            //            Using AI? Paste the prompt in workshop/step-4-check-claims.md
-            return answer
+            // DONE (4.1) Which actions really worked?
+            val succeeded = actionResults.filter { it.startsWith("Saved task") || it.startsWith("Reminder set") }
+            return when {
+                // DONE (4.2) We have no update/delete tools at all, so that claim is never true.
+                UPDATE_CLAIM.containsMatchIn(answer) ->
+                    (succeeded.ifEmpty { actionResults }.joinToString("\n")).ifBlank { NO_CHANGE }
+                // DONE (4.3) Claims an action, but no tool succeeded → show what really happened.
+                ACTION_CLAIM.containsMatchIn(answer) && succeeded.isEmpty() ->
+                    actionResults.lastOrNull() ?: NO_CHANGE
+                else -> answer
+            }
         }
 
         private const val MAX_STEPS = 4
