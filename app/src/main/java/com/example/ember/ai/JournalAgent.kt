@@ -105,48 +105,21 @@ class JournalAgent @Inject constructor(
                 try {
                     var message = goal
                     repeat(MAX_STEPS) {
-                        var reply = conversation.ask(message)
-                        var json = parseJson(reply)
-
-                        // Small models sometimes slip into plain chat. Nudge once to get JSON back.
-                        if (json == null) {
-                            reply = conversation.ask("Reply with only the JSON object.")
-                            json = parseJson(reply)
-                        }
-
-                        // 1) The model is done → check its claims, emit the answer and stop.
-                        val answer = json?.optString("answer").orEmpty()
-                        if (json == null || answer.isNotBlank() || !json.has("tool")) {
-                            emit(AgentEvent.Answer(checkClaims(answer.ifBlank { reply }, actionResults)))
-                            return@withConversation
-                        }
-
-                        // 2) The model wants a tool → run it and feed the result back.
-                        val name = json.optString("tool")
-                        if (name !in visibleTools(allowActions).map { it.name }) {
-                            // Guard: the model asked for a tool it wasn't offered (e.g. add_task on a question).
-                            message = """That tool isn't available here. Reply with {"answer": "..."} using only the facts above."""
-                            return@repeat
-                        }
-                        val args = json.optJSONObject("args") ?: JSONObject()
-
-                        // Guard: the exact same call again means the model is stuck in a loop → stop.
-                        if (!callsMade.add("$name $args")) {
-                            emit(AgentEvent.Answer(actionResults.joinToString("\n").ifBlank { NO_CHANGE }))
-                            return@withConversation
-                        }
-
-                        val result = callTool(name, args)
-                        if (name.startsWith("add_")) {
-                            actionResults += result
-                            // A direct request is done after one action: confirm with the tool's own words
-                            // (true by construction — no extra model call, nothing to hallucinate).
-                            if (stopAfterFirstAction) {
-                                emit(AgentEvent.Answer(result))
-                                return@withConversation
-                            }
-                        }
-                        message = "Tool result for $name:\n$result"
+                        // TODO (3.1) Ask: reply = conversation.ask(message), json = parseJson(reply).
+                        //            json is null? Nudge once with "Reply with only the JSON object."
+                        //            and parse again.
+                        // TODO (3.2) Done: json is null, has a non-blank "answer", or has no "tool"?
+                        //            emit(AgentEvent.Answer(checkClaims(answer or reply, actionResults)))
+                        //            and return@withConversation.
+                        // TODO (3.3) Tool: name = "tool", args = "args" (or an empty JSONObject).
+                        //            - name not in visibleTools(allowActions)? Tell the model the tool isn't
+                        //              available and return@repeat.
+                        //            - same "$name $args" already in callsMade? It's looping: emit the joined
+                        //              actionResults (or NO_CHANGE) and return@withConversation.
+                        //            - result = callTool(name, args). For "add_" tools add it to actionResults,
+                        //              and if stopAfterFirstAction emit it as the answer and return.
+                        //            - next message = "Tool result for $name:\n$result"   (≈ 30 lines in total)
+                        //            Using AI? Paste the prompt in workshop/step-3-agent-loop.md
                     }
                     // Out of steps: report what really happened instead of a guess.
                     emit(AgentEvent.Answer(actionResults.lastOrNull() ?: "I couldn't finish that — try asking more simply."))
@@ -160,21 +133,6 @@ class JournalAgent @Inject constructor(
         } catch (e: Exception) {
             // e.g. the prompt didn't fit a small model's context window.
             emit(AgentEvent.Answer(actionResults.lastOrNull() ?: "That was too much for ${model.label}. Try a shorter question or a bigger model."))
-        }
-    }
-
-    /**
-     * Anti-hallucination guard. Models love to say "Done, I've set it!" even when nothing happened.
-     * If the answer claims an action but no tool actually succeeded, we show the real tool result instead.
-     */
-    private fun checkClaims(answer: String, actionResults: List<String>): String {
-        val succeeded = actionResults.filter { it.startsWith("Saved task") || it.startsWith("Reminder set") }
-        return when {
-            UPDATE_CLAIM.containsMatchIn(answer) ->   // we have no update/delete tools at all
-                (succeeded.ifEmpty { actionResults }.joinToString("\n")).ifBlank { NO_CHANGE }
-            ACTION_CLAIM.containsMatchIn(answer) && succeeded.isEmpty() ->
-                actionResults.lastOrNull() ?: NO_CHANGE
-            else -> answer
         }
     }
 
@@ -226,14 +184,6 @@ class JournalAgent @Inject constructor(
         )
     }
 
-    /** Small models sometimes wrap JSON in ```json fences or add chatter — grab the {...} part. */
-    private fun parseJson(text: String): JSONObject? {
-        val start = text.indexOf('{')
-        val end = text.lastIndexOf('}')
-        if (start == -1 || end <= start) return null
-        return runCatching { JSONObject(text.substring(start, end + 1)) }.getOrNull()
-    }
-
     /** Cut text to [max] characters so the prompt fits the model's context window. */
     private fun String.fit(max: Int): String = if (length <= max) this else take(max) + "…"
 
@@ -251,6 +201,32 @@ class JournalAgent @Inject constructor(
     }
 
     companion object {
+        /** Small models sometimes wrap JSON in ```json fences or add chatter — grab the {...} part. */
+        internal fun parseJson(text: String): JSONObject? {
+            // TODO (1.1) Find the first '{' and the last '}' in text.
+            //            No pair, or '}' before '{'? Return null.
+            //            Otherwise parse what's between (inclusive) with JSONObject;
+            //            if that throws, return null.  (≈ 4 lines)
+            //            Using AI? Paste the prompt in workshop/step-1-read-reply.md
+            return null
+        }
+
+        /**
+         * Anti-hallucination guard. Models love to say "Done, I've set it!" even when nothing happened.
+         * If the answer claims an action but no tool actually succeeded, we show the real tool result instead.
+         */
+        internal fun checkClaims(answer: String, actionResults: List<String>): String {
+            // TODO (4.1) succeeded = the actionResults that start with "Saved task" or "Reminder set".
+            // TODO (4.2) Answer claims an update/delete (UPDATE_CLAIM)? We have no such tools:
+            //            return the succeeded results joined by "\n" (or all results if none
+            //            succeeded), and NO_CHANGE if that is blank.
+            // TODO (4.3) Answer claims an action (ACTION_CLAIM) but nothing succeeded?
+            //            Return the last action result, or NO_CHANGE if there is none.
+            //            Otherwise return the answer unchanged.  (≈ 8 lines in total)
+            //            Using AI? Paste the prompt in workshop/step-4-check-claims.md
+            return answer
+        }
+
         private const val MAX_STEPS = 4
         private const val NO_CHANGE = "I didn't change anything — I can only add tasks and reminders."
         private val NOW_FORMAT = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm")
