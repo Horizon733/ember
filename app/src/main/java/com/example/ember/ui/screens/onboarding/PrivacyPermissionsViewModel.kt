@@ -1,30 +1,34 @@
 package com.example.ember.ui.screens.onboarding
 
 import androidx.lifecycle.ViewModel
-import kotlinx.coroutines.flow.MutableStateFlow
+import androidx.lifecycle.viewModelScope
+import com.example.ember.data.local.SettingsDataStore
+import com.example.ember.security.AppLock
+import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+import javax.inject.Inject
 
-data class PrivacyPermissionsUiState(
-    val micGranted: Boolean = false,
-    val biometricEnabled: Boolean = false,
-    val notificationsGranted: Boolean = false,
-)
+/**
+ * Only App lock is Ember's own setting. Microphone, notifications and calendar are Android
+ * permissions — the screen reads them live from the system, so the switches never lie.
+ */
+@HiltViewModel
+class PrivacyPermissionsViewModel @Inject constructor(
+    private val settings: SettingsDataStore,
+    private val appLock: AppLock
+) : ViewModel() {
 
-class PrivacyPermissionsViewModel : ViewModel() {
-    private val _uiState = MutableStateFlow(PrivacyPermissionsUiState())
-    val uiState: StateFlow<PrivacyPermissionsUiState> = _uiState.asStateFlow()
+    val appLockEnabled: StateFlow<Boolean> = settings.appLockEnabled
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
 
-    fun toggleMic() {
-        _uiState.update { it.copy(micGranted = !it.micGranted) }
-    }
-
-    fun toggleBiometric() {
-        _uiState.update { it.copy(biometricEnabled = !it.biometricEnabled) }
-    }
-
-    fun toggleNotifications() {
-        _uiState.update { it.copy(notificationsGranted = !it.notificationsGranted) }
+    /** Call only after the user has just passed the fingerprint/PIN check. */
+    fun setAppLock(enabled: Boolean) {
+        viewModelScope.launch {
+            if (enabled) appLock.markUnlocked()   // they just proved it's them — don't lock them out now
+            settings.setAppLockEnabled(enabled)
+        }
     }
 }

@@ -1,5 +1,7 @@
 package com.example.ember.ui.screens.home
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -49,6 +51,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.example.ember.R
 import com.example.ember.data.model.JournalEntry
+import com.example.ember.data.model.TranscriptionStatus
 import com.example.ember.ui.components.rememberAudioPermissionHandler
 import com.example.ember.ui.theme.Clay
 import com.example.ember.ui.theme.Ink
@@ -63,12 +66,14 @@ fun HomeScreen(
     onNavigateToRecording: () -> Unit,
     onNavigateToTyping: () -> Unit,
     onNavigateToEntry: (String) -> Unit,
-    onVoiceNote: () -> Unit = {},
-    onMeeting: () -> Unit = {},
     viewModel: HomeViewModel = hiltViewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     
+    val audioPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri -> uri?.let { viewModel.onAudioFileSelected(it) } }
+
     val micPermissionHandler = rememberAudioPermissionHandler(
         onPermissionGranted = onNavigateToRecording
     )
@@ -96,10 +101,23 @@ fun HomeScreen(
             RecordButtonSection(onClick = micPermissionHandler)
 
             // Secondary Capture Chips
-            CaptureChipsSection(onNavigateToTyping, onVoiceNote, onMeeting)
+            CaptureChipsSection(
+                onNavigateToTyping,
+                onVoiceNote = {
+                    audioPickerLauncher.launch(arrayOf(
+                        "audio/mpeg",       // mp3
+                        "audio/mp4",        // m4a (WhatsApp, iPhone)
+                        "audio/x-m4a",
+                        "audio/wav",
+                        "audio/ogg",
+                        "audio/3gpp",       // older Android
+                        "audio/*"           // catch-all fallback
+                    ))
+                }
+            )
 
             // Today So Far
-            TodaySoFarSection(uiState.todaysEntries, onNavigateToEntry)
+            TodaySoFarSection(uiState.todaysEntries, onNavigateToEntry, viewModel::retryTranscription)
             
             Spacer(modifier = Modifier.height(128.dp))
         }
@@ -214,24 +232,32 @@ private fun RecordButtonSection(onClick: () -> Unit) {
                 color = Taupe
             )
         }
+        Spacer(modifier = Modifier.height(4.dp))
+        Text(
+            text = "English only for now",
+            style = MaterialTheme.typography.labelSmall.copy(
+                fontSize = 11.sp,
+                color = Taupe.copy(alpha = 0.7f)
+            ),
+            textAlign = TextAlign.Center
+        )
     }
 }
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun CaptureChipsSection(
     onTypeInstead: () -> Unit,
-    onVoiceNote: () -> Unit,
-    onMeeting: () -> Unit
+    onVoiceNote: () -> Unit
 ) {
-    FlowRow(
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-        modifier = Modifier.padding(bottom = 64.dp)
+    Row(
+        horizontalArrangement = Arrangement.Center,
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(bottom = 64.dp)
     ) {
         CaptureChip(icon = Icons.Outlined.Edit, label = "Type instead", onClick = onTypeInstead)
+        Spacer(modifier = Modifier.width(12.dp))
         CaptureChip(icon = Icons.Outlined.AudioFile, label = "Voice note", onClick = onVoiceNote)
-        CaptureChip(icon = Icons.Outlined.Groups, label = "Meeting", onClick = onMeeting)
     }
 }
 
@@ -262,7 +288,11 @@ private fun CaptureChip(icon: ImageVector, label: String, onClick: () -> Unit) {
 }
 
 @Composable
-private fun TodaySoFarSection(entries: List<JournalEntry>, onEntryClick: (String) -> Unit) {
+private fun TodaySoFarSection(
+    entries: List<JournalEntry>,
+    onEntryClick: (String) -> Unit,
+    onRetry: (JournalEntry) -> Unit = {}
+) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -293,36 +323,76 @@ private fun TodaySoFarSection(entries: List<JournalEntry>, onEntryClick: (String
                     Box(modifier = Modifier.fillMaxWidth().height(0.5.dp).background(Taupe.copy(alpha = 0.2f)))
                     Spacer(modifier = Modifier.height(20.dp))
                 }
-                TodayEntryRow(entry, onEntryClick)
+                TodayEntryRow(entry, onEntryClick, onRetry)
             }
         }
     }
 }
 
 @Composable
-private fun TodayEntryRow(entry: JournalEntry, onClick: (String) -> Unit) {
+private fun TodayEntryRow(
+    entry: JournalEntry,
+    onClick: (String) -> Unit,
+    onRetry: (JournalEntry) -> Unit = {}
+) {
     val timeFormatter = DateTimeFormatter.ofPattern("h:mm a", Locale.US)
     val time = entry.createdAt.atZone(java.time.ZoneId.systemDefault()).format(timeFormatter)
 
     Column(modifier = Modifier
         .fillMaxWidth()
-        .clickable { onClick(entry.id) }) {
+        .clickable { 
+            if (entry.transcriptionStatus == TranscriptionStatus.FAILED) {
+                onRetry(entry)
+            } else {
+                onClick(entry.id)
+            }
+        }) {
         Text(
             text = time,
             style = MaterialTheme.typography.labelSmall,
             color = Taupe
         )
         Spacer(modifier = Modifier.height(4.dp))
-        Text(
-            text = entry.transcript,
-            style = MaterialTheme.typography.bodyLarge.copy(
-                fontStyle = FontStyle.Italic,
-                fontSize = 17.sp
-            ),
-            color = Ink,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-        )
+        
+        when (entry.transcriptionStatus) {
+            TranscriptionStatus.PENDING -> {
+                Text(
+                    text = "Transcribing...",
+                    style = MaterialTheme.typography.bodyLarge.copy(
+                        fontStyle = FontStyle.Italic,
+                        fontSize = 17.sp
+                    ),
+                    color = Taupe,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            TranscriptionStatus.FAILED -> {
+                Text(
+                    text = "Transcription failed — tap to retry",
+                    style = MaterialTheme.typography.bodyLarge.copy(
+                        fontStyle = FontStyle.Italic,
+                        fontSize = 17.sp
+                    ),
+                    color = Clay,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            else -> {
+                Text(
+                    text = entry.transcript,
+                    style = MaterialTheme.typography.bodyLarge.copy(
+                        fontStyle = FontStyle.Italic,
+                        fontSize = 17.sp
+                    ),
+                    color = Ink,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+
         Spacer(modifier = Modifier.height(8.dp))
         Box(
             modifier = Modifier

@@ -133,7 +133,7 @@ fun GoalsScreen(
                     viewModel.deleteIntention(id)
                     showDeleteConfirmBy = null
                 }) {
-                    Text("Delete", color = Color(0xFFB85C5C))
+                    Text("Delete", color = Danger)
                 }
             },
             dismissButton = {
@@ -179,7 +179,7 @@ private fun IntentionEditDialog(
                         onClick = onDelete,
                         modifier = Modifier.align(Alignment.Start)
                     ) {
-                        Text("Delete intention", color = Color(0xFFB85C5C))
+                        Text("Delete intention", color = Danger)
                     }
                 }
             }

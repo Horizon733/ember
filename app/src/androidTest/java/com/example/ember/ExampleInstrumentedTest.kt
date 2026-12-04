@@ -19,6 +19,8 @@ class ExampleInstrumentedTest {
     fun useAppContext() {
         // Context of the app under test.
         val appContext = InstrumentationRegistry.getInstrumentation().targetContext
-        assertEquals("com.example.ember", appContext.packageName)
+        // "in.dishant.ember" (production) or "in.dishant.ember.demo" (demo)
+        assertEquals(com.example.ember.BuildConfig.APPLICATION_ID, appContext.packageName)
+        assertTrue(appContext.packageName.startsWith("in.dishant.ember"))
     }
 }

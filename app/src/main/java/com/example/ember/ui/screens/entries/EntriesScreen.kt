@@ -23,7 +23,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material.icons.outlined.Adjust
 import androidx.compose.material.icons.outlined.Favorite
-import androidx.compose.material.icons.outlined.Groups
 import androidx.compose.material.icons.outlined.Mic
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.Delete
@@ -44,6 +43,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.example.ember.R
 import com.example.ember.data.model.JournalEntry
+import com.example.ember.data.model.TranscriptionStatus
 import com.example.ember.ui.theme.*
 import java.time.format.DateTimeFormatter
 import java.util.Locale
@@ -79,9 +79,7 @@ fun EntriesScreen(
                 containerColor = Clay,
                 contentColor = Paper,
                 shape = CircleShape,
-                modifier = Modifier
-                    .padding(bottom = 80.dp)
-                    .size(56.dp)
+                modifier = Modifier.size(56.dp)
             ) {
                 Icon(imageVector = Icons.Filled.Mic, contentDescription = "Record")
             }
@@ -128,7 +126,8 @@ fun EntriesScreen(
                     SwipeableEntryCard(
                         entry = entry,
                         onClick = { onNavigateToEntry(entry.id) },
-                        onDelete = { viewModel.deleteEntry(entry.id) }
+                        onDelete = { viewModel.deleteEntry(entry.id) },
+                        onRetry = { viewModel.retryTranscription(it) }
                     )
                     Spacer(modifier = Modifier.height(16.dp))
                 }
@@ -286,7 +285,8 @@ private fun OnThisDayCard(entry: JournalEntry, onClick: () -> Unit) {
 private fun SwipeableEntryCard(
     entry: JournalEntry,
     onClick: () -> Unit,
-    onDelete: () -> Unit
+    onDelete: () -> Unit,
+    onRetry: (JournalEntry) -> Unit = {}
 ) {
     val dismissState = rememberSwipeToDismissBoxState(
         confirmValueChange = {
@@ -320,13 +320,17 @@ private fun SwipeableEntryCard(
         },
         enableDismissFromStartToEnd = false,
         content = {
-            EntryTimelineCard(entry, onClick = onClick)
+            EntryTimelineCard(entry, onClick = onClick, onRetry = onRetry)
         }
     )
 }
 
 @Composable
-private fun EntryTimelineCard(entry: JournalEntry, onClick: () -> Unit) {
+private fun EntryTimelineCard(
+    entry: JournalEntry,
+    onClick: () -> Unit,
+    onRetry: (JournalEntry) -> Unit = {}
+) {
     val dateFormatter = DateTimeFormatter.ofPattern("EEEE, hh:mm a", Locale.US)
     val dateText = entry.createdAt.atZone(java.time.ZoneId.systemDefault()).format(dateFormatter)
 
@@ -336,7 +340,13 @@ private fun EntryTimelineCard(entry: JournalEntry, onClick: () -> Unit) {
             .clip(RoundedCornerShape(12.dp))
             .background(MaterialTheme.colorScheme.surface)
             .border(0.5.dp, Taupe.copy(alpha = 0.1f), RoundedCornerShape(12.dp))
-            .clickable(onClick = onClick)
+            .clickable {
+                if (entry.transcriptionStatus == TranscriptionStatus.FAILED) {
+                    onRetry(entry)
+                } else {
+                    onClick()
+                }
+            }
             .padding(24.dp)
     ) {
         Row(
@@ -351,7 +361,6 @@ private fun EntryTimelineCard(entry: JournalEntry, onClick: () -> Unit) {
             )
             val icon = when {
                 entry.isGratitude -> Icons.Outlined.Favorite
-                entry.tags.contains("work") -> Icons.Outlined.Groups
                 entry.tags.contains("goals") -> Icons.Outlined.Adjust
                 else -> Icons.Outlined.Mic
             }
@@ -363,13 +372,41 @@ private fun EntryTimelineCard(entry: JournalEntry, onClick: () -> Unit) {
             )
         }
         Spacer(modifier = Modifier.height(8.dp))
-        Text(
-            text = entry.transcript,
-            style = MaterialTheme.typography.bodyLarge,
-            color = Ink,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis
-        )
+        
+        when (entry.transcriptionStatus) {
+            TranscriptionStatus.PENDING -> {
+                Text(
+                    text = "Transcribing...",
+                    style = MaterialTheme.typography.bodyLarge.copy(
+                        fontStyle = FontStyle.Italic
+                    ),
+                    color = Taupe,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            TranscriptionStatus.FAILED -> {
+                Text(
+                    text = "Transcription failed — tap to retry",
+                    style = MaterialTheme.typography.bodyLarge.copy(
+                        fontStyle = FontStyle.Italic
+                    ),
+                    color = Clay,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            else -> {
+                Text(
+                    text = entry.transcript,
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = Ink,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+
         Spacer(modifier = Modifier.height(12.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             entry.tags.take(2).forEach { tag ->

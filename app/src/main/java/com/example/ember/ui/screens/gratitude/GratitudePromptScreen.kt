@@ -2,6 +2,7 @@ package com.example.ember.ui.screens.gratitude
 
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.background
+import com.example.ember.ui.components.rememberAudioPermissionHandler
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
@@ -25,6 +26,10 @@ fun GratitudePromptScreen(
     onTypeInstead: () -> Unit,
     onSkip: () -> Unit
 ) {
+    val micPermissionHandler = rememberAudioPermissionHandler(
+        onPermissionGranted = onStartRecording
+    )
+
     val infiniteTransition = rememberInfiniteTransition(label = "BreatheTransition")
     val breatheScale by infiniteTransition.animateFloat(
         initialValue = 1f,
@@ -91,7 +96,7 @@ fun GratitudePromptScreen(
                 )
                 // Main Button
                 Button(
-                    onClick = onStartRecording,
+                    onClick = micPermissionHandler,
                     modifier = Modifier.size(112.dp),
                     shape = CircleShape,
                     colors = ButtonDefaults.buttonColors(containerColor = Clay),

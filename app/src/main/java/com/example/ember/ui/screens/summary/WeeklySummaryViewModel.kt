@@ -1,11 +1,22 @@
 package com.example.ember.ui.screens.summary
 
 import androidx.lifecycle.ViewModel
-import com.example.ember.data.fake.FakeJournalData
-import kotlinx.coroutines.flow.MutableStateFlow
+import androidx.lifecycle.viewModelScope
+import com.example.ember.data.model.Intention
+import com.example.ember.data.model.JournalEntry
+import com.example.ember.data.repository.IntentionRepository
+import com.example.ember.data.repository.JournalRepository
+import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.stateIn
 import java.time.DayOfWeek
+import java.time.LocalDate
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.time.temporal.TemporalAdjusters
+import javax.inject.Inject
 
 data class IntentionSummary(
     val title: String,
@@ -25,36 +36,67 @@ data class WeeklySummaryUiState(
     val themes: List<ThemeChip> = emptyList()
 )
 
-class WeeklySummaryViewModel : ViewModel() {
-    private val _uiState = MutableStateFlow(WeeklySummaryUiState())
-    val uiState: StateFlow<WeeklySummaryUiState> = _uiState.asStateFlow()
+/**
+ * This week (Monday → Sunday), computed from the user's own entries.
+ * Plain counting — no AI — so every sentence on this screen is true.
+ */
+@HiltViewModel
+class WeeklySummaryViewModel @Inject constructor(
+    journal: JournalRepository,
+    intentions: IntentionRepository
+) : ViewModel() {
 
-    init {
-        loadSummary()
-    }
+    private val zone = ZoneId.systemDefault()
+    private val monday = LocalDate.now().with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))
+    private val nextMonday = monday.plusWeeks(1)
 
-    private fun loadSummary() {
-        // Mocking data for MVP based on prompt
-        _uiState.value = WeeklySummaryUiState(
-            dateRangeLabel = "26 May – 1 Jun",
-            reflectionText = "A full week — six entries, mostly about work and a couple of quiet wins. You mentioned feeling tired midweek but ended on a calmer note.",
-            daysWithEntries = setOf(
-                DayOfWeek.MONDAY,
-                DayOfWeek.TUESDAY,
-                DayOfWeek.WEDNESDAY,
-                DayOfWeek.FRIDAY,
-                DayOfWeek.SATURDAY,
-                DayOfWeek.SUNDAY
-            ),
-            intentions = listOf(
-                IntentionSummary("Be more patient at work", "Came up in 2 entries this week.")
-            ),
-            themes = listOf(
-                ThemeChip("work"),
-                ThemeChip("family"),
-                ThemeChip("rest"),
-                ThemeChip("gratitude", isGratitude = true)
+    val uiState: StateFlow<WeeklySummaryUiState> = combine(
+        journal.getEntriesBetween(monday.atStartOfDay(zone).toInstant(), nextMonday.atStartOfDay(zone).toInstant()),
+        intentions.getAllIntentions()
+    ) { entries, goals -> summarise(entries, goals) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), WeeklySummaryUiState())
+
+    private fun summarise(entries: List<JournalEntry>, goals: List<Intention>): WeeklySummaryUiState {
+        val days = entries.map { it.createdAt.atZone(zone).dayOfWeek }.toSet()
+
+        // Most-used tags this week. "Voice"/"imported" say how an entry was made, not what it's about.
+        val topTags = entries.flatMap { it.tags }
+            .filter { it.lowercase() !in setOf("voice", "imported") }
+            .groupingBy { it.lowercase() }.eachCount()
+            .entries.sortedByDescending { it.value }
+            .take(5).map { it.key }
+        val gratitudeCount = entries.count { it.isGratitude }
+
+        val reflection = if (entries.isEmpty()) {
+            "Nothing written this week yet. Even one sentence counts."
+        } else buildString {
+            append("${plural(entries.size, "entry", "entries")} across ${plural(days.size, "day", "days")}.")
+            if (topTags.isNotEmpty()) append(" Mostly about ${topTags.take(2).joinToString(" and ")}.")
+            if (gratitudeCount > 0) append(" You noted gratitude ${plural(gratitudeCount, "time", "times")}.")
+        }
+
+        // An intention "came up" if an entry mentions one of its meaningful words.
+        val intentionSummaries = goals.map { goal ->
+            val words = goal.title.lowercase().split(Regex("\\W+")).filter { it.length > 3 }
+            val mentions = entries.count { e -> words.any { it in e.transcript.lowercase() } }
+            IntentionSummary(
+                title = goal.title,
+                caption = if (mentions == 0) "Not mentioned this week." else "Came up in ${plural(mentions, "entry", "entries")} this week."
             )
+        }
+
+        val themes = topTags.map { ThemeChip(it) } +
+            if (gratitudeCount > 0) listOf(ThemeChip("gratitude", isGratitude = true)) else emptyList()
+
+        val format = DateTimeFormatter.ofPattern("d MMM")
+        return WeeklySummaryUiState(
+            dateRangeLabel = "${monday.format(format)} – ${nextMonday.minusDays(1).format(format)}",
+            reflectionText = reflection,
+            daysWithEntries = days,
+            intentions = intentionSummaries,
+            themes = themes
         )
     }
+
+    private fun plural(n: Int, one: String, many: String) = "$n ${if (n == 1) one else many}"
 }

@@ -73,6 +73,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.ember.audio.PlaybackState
 import com.example.ember.data.model.JournalEntry
+import com.example.ember.data.model.TranscriptionStatus
 import com.example.ember.ui.theme.*
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -141,7 +142,7 @@ fun EntryDetailScreen(
                             )
                             HorizontalDivider(color = OutlineVariant.copy(alpha = 0.2f))
                             DropdownMenuItem(
-                                text = { Text("Delete entry", color = Color(0xFFB85C5C)) },
+                                text = { Text("Delete entry", color = Danger) },
                                 onClick = {
                                     showMenu = false
                                     viewModel.deleteEntry()
@@ -180,11 +181,14 @@ fun EntryDetailScreen(
                 ) {
                     EntryHeader(entry)
                     Spacer(modifier = Modifier.height(16.dp))
-                    VoiceNotePill(
-                        playbackState = uiState.playbackState,
-                        durationSeconds = entry.durationSeconds,
-                        onClick = { viewModel.togglePlayback() }
-                    )
+                    // Typed entries, and voice entries whose audio was not kept, have nothing to play.
+                    if (entry.audioPath != null) {
+                        VoiceNotePill(
+                            playbackState = uiState.playbackState,
+                            durationSeconds = entry.durationSeconds,
+                            onClick = { viewModel.togglePlayback() }
+                        )
+                    }
                     Spacer(modifier = Modifier.height(40.dp))
                     
                     if (uiState.isEditing) {
@@ -196,17 +200,35 @@ fun EntryDetailScreen(
                             cursorBrush = SolidColor(Clay)
                         )
                     } else {
-                        if (entry.transcriptionStatus == "PENDING" && entry.transcript.isBlank()) {
-                            TranscriptionPendingView()
-                        } else {
-                            Text(
-                                text = entry.transcript.ifBlank { "No transcript yet." },
-                                style = MaterialTheme.typography.bodyLarge.copy(lineHeight = 28.sp),
-                                color = Ink,
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clickable { viewModel.enterEditMode() }
-                            )
+                        when (entry.transcriptionStatus) {
+                            TranscriptionStatus.PENDING -> {
+                                TranscriptionPendingView()
+                            }
+                            TranscriptionStatus.FAILED -> {
+                                Column(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalAlignment = Alignment.CenterHorizontally
+                                ) {
+                                    Text(
+                                        text = "Transcription failed.",
+                                        style = MaterialTheme.typography.bodyLarge,
+                                        color = Clay
+                                    )
+                                    TextButton(onClick = { viewModel.retryTranscription() }) {
+                                        Text("Tap to retry", color = Clay)
+                                    }
+                                }
+                            }
+                            else -> {
+                                Text(
+                                    text = entry.transcript.ifBlank { "No transcript yet." },
+                                    style = MaterialTheme.typography.bodyLarge.copy(lineHeight = 28.sp),
+                                    color = Ink,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .clickable { viewModel.enterEditMode() }
+                                )
+                            }
                         }
                     }
 
@@ -274,7 +296,7 @@ private fun VoiceNotePill(
     val timeText = if (displayMs > 0) {
         String.format(Locale.US, "%d:%02d / %02d:%02d", minutes, seconds, durationSeconds / 60, durationSeconds % 60)
     } else {
-        String.format(Locale.US, "0:%02d voice note", durationSeconds)
+        String.format(Locale.US, "%d:%02d voice note", durationSeconds / 60, durationSeconds % 60)
     }
 
     Row(

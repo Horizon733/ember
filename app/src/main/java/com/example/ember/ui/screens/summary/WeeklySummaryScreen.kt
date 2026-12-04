@@ -23,7 +23,7 @@ import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.hilt.navigation.compose.hiltViewModel
 import com.example.ember.R
 import com.example.ember.ui.theme.*
 import java.time.DayOfWeek
@@ -31,7 +31,7 @@ import java.time.DayOfWeek
 @Composable
 fun WeeklySummaryScreen(
     onOpenSettings: () -> Unit = {},
-    viewModel: WeeklySummaryViewModel = viewModel()
+    viewModel: WeeklySummaryViewModel = hiltViewModel()
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
 
@@ -134,7 +134,7 @@ private fun AIReflectionCard(text: String) {
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(12.dp))
-            .background(Color(0xFFF4E6DB))
+            .background(WarmCard)
             .padding(24.dp)
     ) {
         Column {
@@ -147,7 +147,7 @@ private fun AIReflectionCard(text: String) {
                 )
                 Spacer(modifier = Modifier.width(12.dp))
                 Text(
-                    text = "Weekly Reflection",
+                    text = "This week at a glance",
                     style = MaterialTheme.typography.labelLarge.copy(color = Clay)
                 )
             }
@@ -211,7 +211,7 @@ private fun ConsistencyCard(days: Set<DayOfWeek>, modifier: Modifier = Modifier)
         
         Spacer(modifier = Modifier.height(24.dp))
         Text(
-            text = "${days.size} of 7 days — lovely.",
+            text = if (days.isEmpty()) "A fresh week." else "${days.size} of 7 days.",
             style = MaterialTheme.typography.bodySmall.copy(
                 fontStyle = FontStyle.Italic,
                 color = Taupe
@@ -279,7 +279,7 @@ private fun ThemesSection(themes: List<ThemeChip>) {
 
 @Composable
 private fun ThemePill(theme: ThemeChip) {
-    val bgColor = if (theme.isGratitude) SageContainer else Color(0xFFF4E6DB)
+    val bgColor = if (theme.isGratitude) SageContainer else WarmCard
     val textColor = if (theme.isGratitude) DarkSageText else DarkInkText
     
     Row(

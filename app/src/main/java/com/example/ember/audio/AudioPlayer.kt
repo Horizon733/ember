@@ -34,17 +34,22 @@ class AudioPlayer @Inject constructor(
     private val scope = CoroutineScope(Dispatchers.Main + Job())
     private var progressJob: Job? = null
 
-    fun play(file: File) {
+    /** Returns false if the file can't be played (missing, or a format this phone can't decode). */
+    fun play(file: File): Boolean {
         stop()
-        mediaPlayer = MediaPlayer().apply {
-            setDataSource(context, Uri.fromFile(file))
-            prepare()
-            start()
-            setOnCompletionListener {
-                stop()
-            }
+        val player = MediaPlayer()
+        return try {
+            player.setDataSource(context, Uri.fromFile(file))
+            player.prepare()
+            player.setOnCompletionListener { stop() }
+            player.start()
+            mediaPlayer = player
+            startProgressUpdate()
+            true
+        } catch (e: Exception) {
+            player.release()
+            false
         }
-        startProgressUpdate()
     }
 
     fun pause() {
@@ -69,7 +74,7 @@ class AudioPlayer @Inject constructor(
     }
 
     fun stop() {
-        mediaPlayer?.stop()
+        runCatching { mediaPlayer?.stop() }   // throws if it never really started
         mediaPlayer?.release()
         mediaPlayer = null
         _state.value = PlaybackState.Idle

@@ -1,26 +1,19 @@
-<!--
-  ~ Copyright (C) 2026 The Android Open Source Project
-  ~
-  ~ Licensed under the Apache License, Version 2.0 (the "License");
-  ~ you may not use this file except in compliance with the License.
-  ~ You may obtain a copy of the License at
-  ~
-  ~      http://www.apache.org/licenses/LICENSE-2.0
-  ~
-  ~ Unless required by applicable law or agreed to in writing, software
-  ~ distributed under the License is distributed on an "AS IS" BASIS,
-  ~ WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
-  ~ See the License for the specific language governing permissions and
-  ~ limitations under the License.
-  -->
-<vector xmlns:android="http://schemas.android.com/apk/res/android" android:autoMirrored="true" android:height="192dp" android:viewportHeight="60" android:viewportWidth="60" android:width="192dp">
-      
-    <path android:fillColor="#00000000" android:pathData="M30,50L30,22" android:strokeColor="#403831" android:strokeLineCap="round" android:strokeLineJoin="round" android:strokeWidth="3"/>
-      
-    <path android:fillColor="#00000000" android:pathData="M30,32C22,28 17,24 14,16" android:strokeColor="#403831" android:strokeLineCap="round" android:strokeLineJoin="round" android:strokeWidth="3"/>
-      
-    <path android:fillColor="#00000000" android:pathData="M30,32C38,28 43,24 46,16" android:strokeColor="#403831" android:strokeLineCap="round" android:strokeLineJoin="round" android:strokeWidth="3"/>
-      
-    <path android:fillColor="#C97B5A" android:pathData="M30,18m-6,0a6,6 0,1 1,12 0a6,6 0,1 1,-12 0"/>
-    
+<?xml version="1.0" encoding="utf-8"?>
+<!-- In-app logo (top bars). Same ember mark as the launcher icon, single colour so screens can tint it. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="62"
+    android:viewportHeight="62">
+    <group
+        android:translateX="-28"
+        android:translateY="-22">
+        <path
+            android:fillColor="#FFC97B5A"
+            android:fillType="evenOdd"
+            android:pathData="M54,23 C60,32 73,42 73,60 C73,72.5 64.5,82 54,82 C43.5,82 35,72.5 35,60 C35,51 39.5,45 44,40 C44.5,46.5 47.5,50 51.5,51 C49.5,43 50,32 54,23 Z M54,55 C58.5,60 63,63.5 63,70 C63,75.5 59,79 54,79 C49,79 45,75.5 45,70 C45,64.5 50,61 54,55 Z" />
+        <path
+            android:fillColor="#FFC97B5A"
+            android:pathData="M75,25 Q76,32.5 83,33.5 Q76,34.5 75,42 Q74,34.5 67,33.5 Q74,32.5 75,25 Z" />
+    </group>
 </vector>

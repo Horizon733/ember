@@ -24,3 +24,14 @@ Thumbs.db
 /captures
 .externalNativeBuild
 .cxx
+
+# Gemma model files (download with hf, see WORKSHOP.md)
+/models/
+app/src/main/assets/models/*.litertlm
+# Whisper model: 57 MB, fetched by scripts/download-whisper-model.sh
+app/src/main/assets/models/*.bin
+
+# Release signing (never commit keys)
+keystore.properties
+*.jks
+*.keystore

@@ -1,19 +1,21 @@
-<?xml version="1.0" encoding="utf-8"?><!--
-   Sample data extraction rules file; uncomment and customize as necessary.
-   See https://developer.android.com/about/versions/12/backup-restore#xml-changes
-   for details.
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  What Android backs up (Android 12+).
+
+  Google Drive backup is capped at 25 MB per app; going over it makes the WHOLE backup fail.
+  So the cloud copy holds only the small, important part: the journal database and settings.
+  Audio recordings and AI models are left out (users keep audio with Export in Settings).
+
+  Phone-to-phone transfer has no such cap, so it copies everything except the AI models
+  (multi-GB, and they can be downloaded again).
 -->
 <data-extraction-rules>
     <cloud-backup>
-        <!-- TODO: Use <include> and <exclude> to control what is backed up.
-        <include .../>
-        <exclude .../>
-        -->
+        <include domain="database" path="." />
+        <include domain="file" path="datastore/" />
+        <include domain="sharedpref" path="." />
     </cloud-backup>
-    <!--
     <device-transfer>
-        <include .../>
-        <exclude .../>
+        <exclude domain="file" path="models/" />
     </device-transfer>
-    -->
 </data-extraction-rules>

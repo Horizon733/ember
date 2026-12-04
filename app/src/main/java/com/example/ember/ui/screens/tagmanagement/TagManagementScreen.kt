@@ -134,7 +134,7 @@ fun TagRow(
                         }
                     )
                     DropdownMenuItem(
-                        text = { Text("Delete from all entries", color = Color(0xFFB85C5C)) },
+                        text = { Text("Delete from all entries", color = Danger) },
                         onClick = {
                             showMenu = false
                             onDelete()
@@ -203,7 +203,7 @@ fun DeleteTagDialog(
         },
         confirmButton = {
             TextButton(onClick = onConfirm) {
-                Text("Remove", color = Color(0xFFB85C5C))
+                Text("Remove", color = Danger)
             }
         },
         dismissButton = {

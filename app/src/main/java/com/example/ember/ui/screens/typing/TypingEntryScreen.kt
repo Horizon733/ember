@@ -8,6 +8,7 @@ import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Mic
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import com.example.ember.ui.components.rememberAudioPermissionHandler
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -38,13 +39,15 @@ fun TypingEntryScreen(
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val focusRequester = remember { FocusRequester() }
+    // Switching to voice needs the mic; ask first instead of opening a recorder that can't record.
+    val requestMic = rememberAudioPermissionHandler(onPermissionGranted = onSwitchToVoice)
 
     LaunchedEffect(Unit) {
         viewModel.events.collect { event ->
             when (event) {
                 TypingEntryEvent.Close -> onClose()
                 TypingEntryEvent.Saved -> onSaved()
-                TypingEntryEvent.SwitchToVoice -> onSwitchToVoice()
+                TypingEntryEvent.SwitchToVoice -> requestMic()
             }
         }
     }

@@ -1,5 +1,8 @@
 package com.example.ember.ui.screens.recording
 
+import android.Manifest
+import android.content.pm.PackageManager
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
@@ -25,6 +28,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.outlined.Pause
 import androidx.compose.material.icons.outlined.PlayArrow
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -33,19 +37,28 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.content.ContextCompat
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.ember.R
+import com.example.ember.ui.theme.Danger
+import com.example.ember.ui.theme.WarmCard
 import com.example.ember.ui.theme.Clay
 import com.example.ember.ui.theme.Ink
 import com.example.ember.ui.theme.OutlineVariant
@@ -60,6 +73,40 @@ fun RecordingScreen(
     viewModel: RecordingViewModel = hiltViewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    var confirmDiscard by rememberSaveable { mutableStateOf(false) }
+
+    // Only start once we know we're allowed to use the mic.
+    LaunchedEffect(Unit) {
+        val granted = ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) ==
+            PackageManager.PERMISSION_GRANTED
+        if (granted) viewModel.start() else onCancel()
+    }
+
+    // Saved (by Stop, or by reaching the time limit) → show the confirmation screen.
+    LaunchedEffect(uiState.isSaved) {
+        if (uiState.isSaved) onStopRecording()
+    }
+
+    // Back must never silently throw a recording away.
+    BackHandler(enabled = uiState.error == null && !uiState.isSaving) { confirmDiscard = true }
+
+    if (confirmDiscard) {
+        AlertDialog(
+            onDismissRequest = { confirmDiscard = false },
+            title = { Text("Discard this recording?") },
+            text = { Text("What you've said so far won't be saved.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmDiscard = false
+                    viewModel.discard(onCancel)
+                }) { Text("Discard", color = Danger) }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmDiscard = false }) { Text("Keep recording") }
+            }
+        )
+    }
 
     Column(
         modifier = Modifier
@@ -67,8 +114,24 @@ fun RecordingScreen(
             .background(Paper),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        // Top Brand Header
         RecordingTopHeader()
+
+        val error = uiState.error
+        if (error != null) {
+            Column(
+                modifier = Modifier.weight(1f).fillMaxWidth().padding(32.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center
+            ) {
+                Text(error, color = Ink, textAlign = TextAlign.Center, style = MaterialTheme.typography.bodyLarge)
+                Spacer(Modifier.height(24.dp))
+                Button(
+                    onClick = { viewModel.discard(onCancel) },
+                    colors = ButtonDefaults.buttonColors(containerColor = Clay)
+                ) { Text("Go back") }
+            }
+            return@Column
+        }
 
         Column(
             modifier = Modifier
@@ -77,30 +140,20 @@ fun RecordingScreen(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.SpaceAround
         ) {
-            // Timer Block
             TimerBlock(uiState.timerSeconds)
-
-            // Waveform visualization
             WaveformVisualization(uiState.currentAmplitude)
-
-            // Hint Card
             HintCard()
         }
 
-        // Recording Controls
         RecordingControls(
             isPaused = uiState.isPaused,
-            onCancel = {
-                viewModel.cancelRecording()
-                onCancel()
-            },
-            onStop = {
-                viewModel.stopRecording(onStopRecording)
-            },
+            onCancel = { confirmDiscard = true },
+            onStop = { viewModel.stop() },
             onPauseToggle = { viewModel.togglePause() }
         )
     }
 }
+
 
 @Composable
 private fun RecordingTopHeader() {
@@ -195,7 +248,7 @@ private fun HintCard() {
     Box(
         modifier = Modifier
             .widthIn(max = 280.dp)
-            .background(Color(0xFFFFF1E7), RoundedCornerShape(12.dp))
+            .background(WarmCard, RoundedCornerShape(12.dp))
             .padding(24.dp),
         contentAlignment = Alignment.Center
     ) {

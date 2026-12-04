@@ -1,5 +1,14 @@
 package com.example.ember.ui.screens.onboarding
 
+import android.Manifest
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.provider.Settings
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -17,6 +26,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.CalendarMonth
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.Mic
 import androidx.compose.material.icons.outlined.Notifications
@@ -30,17 +40,29 @@ import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.core.content.ContextCompat
 import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.compose.LifecycleResumeEffect
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.ember.notifications.Notifications
+import com.example.ember.security.BiometricAuth
+import com.example.ember.security.findFragmentActivity
 import com.example.ember.ui.components.rememberAudioPermissionHandler
+import com.example.ember.ui.components.rememberNotificationPermission
 import com.example.ember.ui.theme.Clay
 import com.example.ember.ui.theme.DarkInkText
+import com.example.ember.ui.theme.DarkSageText
 import com.example.ember.ui.theme.Ink
 import com.example.ember.ui.theme.Oat
 import com.example.ember.ui.theme.Paper
@@ -51,13 +73,26 @@ import com.example.ember.ui.theme.Taupe
 @Composable
 fun PrivacyPermissionsScreen(
     onContinue: () -> Unit,
+    continueLabel: String = "Continue",
     viewModel: PrivacyPermissionsViewModel = hiltViewModel(),
 ) {
-    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
-    
-    val micPermissionHandler = rememberAudioPermissionHandler(
-        onPermissionGranted = { viewModel.toggleMic() }
-    )
+    val context = LocalContext.current
+    val appLockEnabled by viewModel.appLockEnabled.collectAsStateWithLifecycle()
+
+    // Permissions can change behind our back (system Settings), so re-read them every time
+    // this screen comes back to the front. Bumping `refresh` re-runs the reads below.
+    var refresh by remember { mutableIntStateOf(0) }
+    LifecycleResumeEffect(Unit) {
+        refresh++
+        onPauseOrDispose { }
+    }
+    val micGranted = remember(refresh) { context.isGranted(Manifest.permission.RECORD_AUDIO) }
+    val calendarGranted = remember(refresh) { context.isGranted(Manifest.permission.READ_CALENDAR) }
+    val notificationsOn = remember(refresh) { Notifications.canPost(context) }
+
+    val requestMic = rememberAudioPermissionHandler(onPermissionGranted = { refresh++ }, onPermissionDenied = { refresh++ })
+    val requestNotifications = rememberNotificationPermission { refresh++ }
+    val requestCalendar = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { refresh++ }
 
     Box(
         modifier = Modifier
@@ -86,7 +121,7 @@ fun PrivacyPermissionsScreen(
                     imageVector = Icons.Outlined.Shield,
                     contentDescription = null,
                     modifier = Modifier.size(24.dp),
-                    tint = MaterialTheme.colorScheme.onSecondary // Using a derived dark sage color if possible
+                    tint = DarkSageText
                 )
             }
             Spacer(modifier = Modifier.height(24.dp))
@@ -98,9 +133,9 @@ fun PrivacyPermissionsScreen(
             )
             Spacer(modifier = Modifier.height(12.dp))
             Text(
-                text = "Privacy isn't a feature; it's our foundation. Your voice recordings and transcripts never leave this device. We use on-device processing to help you look back, without ever seeing your data.",
+                text = "Your recordings and transcripts are processed on this device. Nothing is sent to a server — the only download is the AI model itself.",
                 style = MaterialTheme.typography.bodySmall.copy(
-                    fontStyle = androidx.compose.ui.text.font.FontStyle.Normal,
+                    fontStyle = FontStyle.Normal,
                     lineHeight = 22.sp,
                     color = Ink.copy(alpha = 0.7f)
                 ),
@@ -110,29 +145,48 @@ fun PrivacyPermissionsScreen(
 
             Spacer(modifier = Modifier.height(40.dp))
 
-            // Permission Cards
+            // A switch that is already on can only be turned off in Android Settings
+            // (apps can't revoke their own permissions), so tapping it opens that page.
             PermissionCard(
                 icon = Icons.Outlined.Mic,
-                title = "Microphone access",
+                title = "Microphone",
                 description = "To record your voice journals.",
-                checked = uiState.micGranted,
-                onCheckedChange = { micPermissionHandler() }
+                checked = micGranted,
+                onCheckedChange = { if (micGranted) context.openAppSettings() else requestMic() }
             )
             Spacer(modifier = Modifier.height(8.dp))
             PermissionCard(
                 icon = Icons.Outlined.Lock,
-                title = "Face ID / Passcode",
-                description = "To keep your journal private from others.",
-                checked = uiState.biometricEnabled,
-                onCheckedChange = { viewModel.toggleBiometric() }
+                title = "App lock",
+                description = "Ask for your fingerprint, face or screen lock before opening Ember.",
+                checked = appLockEnabled,
+                onCheckedChange = { turnOn ->
+                    val activity = context.findFragmentActivity()
+                    when {
+                        !turnOn -> viewModel.setAppLock(false)
+                        activity == null || !BiometricAuth.isAvailable(context) ->
+                            Toast.makeText(context, "Set up a screen lock on your phone first.", Toast.LENGTH_LONG).show()
+                        else -> BiometricAuth.prompt(activity, "Turn on App lock") { viewModel.setAppLock(true) }
+                    }
+                }
             )
             Spacer(modifier = Modifier.height(8.dp))
             PermissionCard(
                 icon = Icons.Outlined.Notifications,
                 title = "Notifications",
-                description = "For your optional daily gratitude nudge.",
-                checked = uiState.notificationsGranted,
-                onCheckedChange = { viewModel.toggleNotifications() }
+                description = "For reminders and your optional daily nudge.",
+                checked = notificationsOn,
+                onCheckedChange = { if (notificationsOn) context.openAppSettings() else requestNotifications() }
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+            PermissionCard(
+                icon = Icons.Outlined.CalendarMonth,
+                title = "Calendar (optional)",
+                description = "Read-only: shows your meetings in Tasks and lets you ask about them.",
+                checked = calendarGranted,
+                onCheckedChange = {
+                    if (calendarGranted) context.openAppSettings() else requestCalendar.launch(Manifest.permission.READ_CALENDAR)
+                }
             )
 
             Spacer(modifier = Modifier.weight(1f))
@@ -151,7 +205,7 @@ fun PrivacyPermissionsScreen(
                 shape = RoundedCornerShape(28.dp)
             ) {
                 Text(
-                    text = "Continue",
+                    text = continueLabel,
                     style = MaterialTheme.typography.labelLarge
                 )
             }
@@ -169,13 +223,22 @@ fun PrivacyPermissionsScreen(
     }
 }
 
+private fun Context.isGranted(permission: String): Boolean =
+    ContextCompat.checkSelfPermission(this, permission) == PackageManager.PERMISSION_GRANTED
+
+private fun Context.openAppSettings() {
+    startActivity(
+        Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", packageName, null))
+    )
+}
+
 @Composable
 private fun PermissionCard(
     icon: ImageVector,
     title: String,
     description: String,
     checked: Boolean,
-    onCheckedChange: (Boolean) -> Unit,
+    onCheckedChange: (Boolean) -> Unit
 ) {
     Box(
         modifier = Modifier

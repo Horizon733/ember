@@ -1,5 +1,6 @@
 package com.example.ember.ui.navigation
 
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Icon
 import androidx.compose.material3.NavigationBar
@@ -31,6 +32,7 @@ import com.example.ember.ui.screens.entrydetail.EntryDetailScreen
 import com.example.ember.ui.screens.goals.GoalsScreen
 import com.example.ember.ui.screens.gratitude.GratitudePromptScreen
 import com.example.ember.ui.screens.home.HomeScreen
+import com.example.ember.ui.screens.licenses.LicensesScreen
 import com.example.ember.ui.screens.onboarding.HowItWorksScreen
 import com.example.ember.ui.screens.onboarding.PrivacyPermissionsScreen
 import com.example.ember.ui.screens.onboarding.WelcomeScreen
@@ -38,6 +40,7 @@ import com.example.ember.ui.screens.recording.RecordingScreen
 import com.example.ember.ui.screens.recording.SavedConfirmationScreen
 import com.example.ember.ui.screens.summary.WeeklySummaryScreen
 import com.example.ember.ui.screens.tagmanagement.TagManagementScreen
+import com.example.ember.ui.screens.tasks.TasksScreen
 import com.example.ember.ui.screens.typing.TypingEntryScreen
 import com.example.ember.ui.screens.you.YouScreen
 import com.example.ember.ui.theme.Clay
@@ -49,7 +52,9 @@ import kotlinx.coroutines.flow.collectLatest
 fun EmberNavigation(
     startWithOnboarding: Boolean,
     onOnboardingComplete: () -> Unit,
-    snackbarManager: SnackbarManager
+    snackbarManager: SnackbarManager,
+    pendingRoute: String? = null,
+    onPendingRouteOpened: () -> Unit = {}
 ) {
     val navController = rememberNavController()
     val navBackStackEntry by navController.currentBackStackEntryAsState()
@@ -69,14 +74,26 @@ fun EmberNavigation(
         }
     }
 
+    // A notification asked for a screen (e.g. the gratitude prompt) → open it, unless still onboarding.
+    LaunchedEffect(pendingRoute, currentDestination) {
+        val route = pendingRoute ?: return@LaunchedEffect
+        if (currentDestination == null) return@LaunchedEffect      // graph not ready yet
+        val onboarding = currentDestination.route in listOf(
+            Screen.Welcome.route, Screen.HowItWorks.route, Screen.PrivacyPermissions.route
+        )
+        if (!onboarding) navController.navigate(route) { launchSingleTop = true }
+        onPendingRouteOpened()
+    }
+
     val showBottomNav = when (currentDestination?.route) {
-        Screen.Home.route, Screen.Entries.route, Screen.Ask.route, Screen.You.route,
+        Screen.Home.route, Screen.Entries.route, Screen.Tasks.route, Screen.Ask.route, Screen.You.route,
         Screen.WeeklySummary.route, Screen.Goals.route -> true
         else -> false
     }
 
     Scaffold(
         snackbarHost = { SnackbarHost(snackbarHostState) },
+        containerColor = Paper,
         bottomBar = {
             if (showBottomNav) {
                 NavigationBar(
@@ -84,12 +101,12 @@ fun EmberNavigation(
                     tonalElevation = 0.dp
                 ) {
                     MainTab.entries.forEach { tab ->
-                        val isYouTabActive = tab == MainTab.YOU && 
-                            (currentDestination?.route == Screen.WeeklySummary.route || 
+                        val isYouTabActive = tab == MainTab.YOU &&
+                            (currentDestination?.route == Screen.WeeklySummary.route ||
                              currentDestination?.route == Screen.Goals.route)
-                        
+
                         val selected = currentDestination?.hierarchy?.any { it.route == tab.route } == true || isYouTabActive
-                        
+
                         NavigationBarItem(
                             icon = {
                                 Icon(
@@ -129,8 +146,13 @@ fun EmberNavigation(
         NavHost(
             navController = navController,
             startDestination = if (startWithOnboarding) Screen.Welcome.route else Screen.Home.route,
-            modifier = Modifier.padding(innerPadding)
+            // consumeWindowInsets: tells imePadding() the bottom bar's space is already handled,
+            // so the keyboard doesn't push the chat box up by an extra bar-height gap.
+            modifier = Modifier
+                .padding(innerPadding)
+                .consumeWindowInsets(innerPadding)
         ) {
+            // --- Onboarding (first launch only) ---
             composable(Screen.Welcome.route) {
                 WelcomeScreen { navController.navigate(Screen.HowItWorks.route) }
             }
@@ -145,52 +167,62 @@ fun EmberNavigation(
                     }
                 })
             }
-            composable(Screen.Home.route) { 
+
+            // --- Main tabs ---
+            composable(Screen.Home.route) {
                 HomeScreen(
                     onNavigateToRecording = { navController.navigate(Screen.Recording.route) },
                     onNavigateToTyping = { navController.navigate(Screen.Typing.route) },
-                    onNavigateToEntry = { entryId -> 
+                    onNavigateToEntry = { entryId ->
                         navController.navigate(Screen.EntryDetail.createRoute(entryId))
                     }
                 )
             }
-            composable(Screen.Entries.route) { 
+            composable(Screen.Entries.route) {
                 EntriesScreen(
-                    onNavigateToEntry = { entryId -> 
+                    onNavigateToEntry = { entryId ->
                         navController.navigate(Screen.EntryDetail.createRoute(entryId))
                     },
                     onNavigateToRecording = { navController.navigate(Screen.Recording.route) }
                 )
             }
-            composable(Screen.Ask.route) { 
-                AskScreen(
-                    onNavigateToEntry = { entryId -> 
-                        navController.navigate(Screen.EntryDetail.createRoute(entryId))
-                    }
-                )
-            }
-            composable(Screen.You.route) { 
+            composable(Screen.Tasks.route) { TasksScreen() }
+            composable(Screen.Ask.route) { AskScreen() }
+            composable(Screen.You.route) {
                 YouScreen(
-                    onPrivacyPermissions = { navController.navigate(Screen.PrivacyPermissions.route) },
-                    onHowItWorks = { navController.navigate(Screen.HowItWorks.route) },
-                    onNavigateToGratitude = { navController.navigate(Screen.GratitudePrompt.route) },
+                    onPrivacyPermissions = { navController.navigate(Screen.PrivacySettings.route) },
+                    onHowItWorks = { navController.navigate(Screen.HowItWorksSettings.route) },
                     onNavigateToSummary = { navController.navigate(Screen.WeeklySummary.route) },
                     onNavigateToGoals = { navController.navigate(Screen.Goals.route) },
-                    onManageTags = { navController.navigate(Screen.TagManagement.route) }
-                ) 
+                    onManageTags = { navController.navigate(Screen.TagManagement.route) },
+                    onLicenses = { navController.navigate(Screen.Licenses.route) }
+                )
+            }
+
+            // --- Opened from Settings ---
+            composable(Screen.PrivacySettings.route) {
+                PrivacyPermissionsScreen(onContinue = { navController.popBackStack() }, continueLabel = "Done")
+            }
+            composable(Screen.HowItWorksSettings.route) {
+                HowItWorksScreen { navController.popBackStack() }
+            }
+            composable(Screen.Licenses.route) {
+                LicensesScreen(onBack = { navController.popBackStack() })
             }
             composable(Screen.TagManagement.route) {
                 TagManagementScreen(onBack = { navController.popBackStack() })
             }
-            composable(Screen.Recording.route) { 
+
+            // --- Writing an entry ---
+            composable(Screen.Recording.route) {
                 RecordingScreen(
                     onCancel = { navController.popBackStack() },
-                    onStopRecording = { 
+                    onStopRecording = {
                         navController.navigate(Screen.SavedConfirmation.route) {
                             popUpTo(Screen.Recording.route) { inclusive = true }
                         }
                     }
-                ) 
+                )
             }
             composable(Screen.SavedConfirmation.route) {
                 SavedConfirmationScreen(onComplete = {
@@ -209,25 +241,25 @@ fun EmberNavigation(
                     onBack = { navController.popBackStack() }
                 )
             }
-            
+
             composable(Screen.WeeklySummary.route) {
-                WeeklySummaryScreen()
+                WeeklySummaryScreen(onOpenSettings = { navController.navigate(Screen.You.route) { launchSingleTop = true } })
             }
-            
+
             composable(Screen.GratitudePrompt.route) {
                 GratitudePromptScreen(
                     onStartRecording = { navController.navigate(Screen.Recording.route) },
-                    onTypeInstead = { /* Stub */ },
+                    onTypeInstead = { navController.navigate(Screen.Typing.route) },
                     onSkip = { navController.popBackStack() }
                 )
             }
-            
+
             composable(Screen.Goals.route) {
                 GoalsScreen(
                     onViewRelatedEntries = { /* Pre-filter logic later */ }
                 )
             }
-            
+
             composable(Screen.Typing.route) {
                 TypingEntryScreen(
                     onClose = { navController.popBackStack() },

@@ -17,3 +17,9 @@ data class JournalEntry(
     val isDeleted: Boolean = false,
     val deletedAt: Instant? = null
 )
+
+object TranscriptionStatus {
+    const val PENDING = "PENDING"
+    const val DONE = "DONE"
+    const val FAILED = "FAILED"
+}

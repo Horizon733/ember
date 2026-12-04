@@ -1,15 +1,19 @@
 package com.example.ember.ui.screens.entrydetail
 
+import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.ember.audio.AudioPlayer
 import com.example.ember.audio.PlaybackState
+import com.example.ember.audio.transcription.TranscriptionWorker
 import com.example.ember.data.model.JournalEntry
+import com.example.ember.data.model.TranscriptionStatus
 import com.example.ember.data.repository.JournalRepository
 import com.example.ember.data.repository.TagRepository
 import com.example.ember.ui.SnackbarManager
 import androidx.compose.material3.SnackbarDuration
 import dagger.hilt.android.lifecycle.HiltViewModel
+import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -38,7 +42,8 @@ class EntryDetailViewModel @Inject constructor(
     private val repository: JournalRepository,
     private val tagRepository: TagRepository,
     private val snackbarManager: SnackbarManager,
-    private val audioPlayer: AudioPlayer
+    private val audioPlayer: AudioPlayer,
+    @ApplicationContext private val context: Context
 ) : ViewModel() {
 
     private val _entryId = MutableStateFlow<String?>(null)
@@ -104,10 +109,11 @@ class EntryDetailViewModel @Inject constructor(
         val entry = uiState.value.entry ?: return
         val audioPath = entry.audioPath ?: return
         val file = File(audioPath)
-        if (!file.exists()) return
 
-        when (val state = audioPlayer.state.value) {
-            is PlaybackState.Idle -> audioPlayer.play(file)
+        when (audioPlayer.state.value) {
+            is PlaybackState.Idle -> if (!file.exists() || !audioPlayer.play(file)) {
+                viewModelScope.launch { snackbarManager.showSnackbar("This recording can't be played") }
+            }
             is PlaybackState.Playing -> audioPlayer.pause()
             is PlaybackState.Paused -> audioPlayer.resume()
         }
@@ -125,6 +131,14 @@ class EntryDetailViewModel @Inject constructor(
                     repository.restoreEntry(id)
                 }
             )
+        }
+    }
+
+    fun retryTranscription() {
+        val id = _entryId.value ?: return
+        viewModelScope.launch {
+            repository.setTranscriptionStatus(id, TranscriptionStatus.PENDING)
+            TranscriptionWorker.enqueue(context, id)
         }
     }
 

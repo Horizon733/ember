@@ -1,13 +1,17 @@
 package com.example.ember.ui.screens.entries
 
+import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.ember.audio.transcription.TranscriptionWorker
 import com.example.ember.data.model.JournalEntry
+import com.example.ember.data.model.TranscriptionStatus
 import com.example.ember.data.repository.IntentionRepository
 import com.example.ember.data.repository.JournalRepository
 import com.example.ember.ui.SnackbarManager
 import androidx.compose.material3.SnackbarDuration
 import dagger.hilt.android.lifecycle.HiltViewModel
+import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -23,7 +27,7 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 import javax.inject.Inject
 
-enum class EntryFilter { All, Voice, Meetings, Gratitude, Goals }
+enum class EntryFilter { All, Voice, Gratitude, Goals }
 
 data class EntriesUiState(
     val activeFilter: EntryFilter = EntryFilter.All,
@@ -37,7 +41,8 @@ data class EntriesUiState(
 class EntriesViewModel @Inject constructor(
     private val repository: JournalRepository,
     private val intentionRepository: IntentionRepository,
-    private val snackbarManager: SnackbarManager
+    private val snackbarManager: SnackbarManager,
+    @ApplicationContext private val context: Context
 ) : ViewModel() {
 
     private val _activeFilter = MutableStateFlow(EntryFilter.All)
@@ -53,7 +58,6 @@ class EntriesViewModel @Inject constructor(
         val filtered = when (filter) {
             EntryFilter.All -> allEntries
             EntryFilter.Voice -> allEntries.filter { it.audioPath != null }
-            EntryFilter.Meetings -> allEntries.filter { it.tags.any { tag -> tag.contains("meeting", ignoreCase = true) } }
             EntryFilter.Gratitude -> allEntries.filter { it.isGratitude }
             EntryFilter.Goals -> {
                 val intentionKeywords = intentions.flatMap { it.title.lowercase().split("\\s+".toRegex()) }.toSet()
@@ -108,6 +112,13 @@ class EntriesViewModel @Inject constructor(
                     repository.restoreEntry(entryId)
                 }
             )
+        }
+    }
+
+    fun retryTranscription(entry: JournalEntry) {
+        viewModelScope.launch {
+            repository.setTranscriptionStatus(entry.id, TranscriptionStatus.PENDING)
+            TranscriptionWorker.enqueue(context, entry.id)
         }
     }
 }

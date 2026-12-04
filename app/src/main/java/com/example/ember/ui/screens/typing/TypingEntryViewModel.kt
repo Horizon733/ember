@@ -1,8 +1,11 @@
 package com.example.ember.ui.screens.typing
 
+import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.ember.ai.EntryAgentWorker
 import com.example.ember.data.local.SettingsDataStore
+import dagger.hilt.android.qualifiers.ApplicationContext
 import com.example.ember.data.model.JournalEntry
 import com.example.ember.data.repository.JournalRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -35,7 +38,8 @@ sealed class TypingEntryEvent {
 @HiltViewModel
 class TypingEntryViewModel @Inject constructor(
     private val repository: JournalRepository,
-    private val settingsDataStore: SettingsDataStore
+    private val settingsDataStore: SettingsDataStore,
+    @ApplicationContext private val context: Context
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(TypingEntryUiState())
@@ -86,6 +90,7 @@ class TypingEntryViewModel @Inject constructor(
                 transcriptionStatus = "DONE"
             )
             repository.saveEntry(entry)
+            EntryAgentWorker.enqueue(context, entry.id)   // let Gemma find tasks & reminders
             settingsDataStore.setTypingDraft("")
             _events.emit(TypingEntryEvent.Saved)
         }

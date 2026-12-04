@@ -20,4 +20,12 @@ interface IntentionDao {
 
     @Query("DELETE FROM intentions WHERE id = :id")
     suspend fun deleteIntention(id: String)
+
+    // --- Export / delete everything ---
+
+    @Query("SELECT * FROM intentions")
+    suspend fun getAllOnce(): List<IntentionEntity>
+
+    @Query("DELETE FROM intentions")
+    suspend fun deleteAll()
 }
