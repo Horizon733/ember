@@ -203,12 +203,11 @@ class JournalAgent @Inject constructor(
     companion object {
         /** Small models sometimes wrap JSON in ```json fences or add chatter — grab the {...} part. */
         internal fun parseJson(text: String): JSONObject? {
-            // TODO (1.1) Find the first '{' and the last '}' in text.
-            //            No pair, or '}' before '{'? Return null.
-            //            Otherwise parse what's between (inclusive) with JSONObject;
-            //            if that throws, return null.  (≈ 4 lines)
-            //            Using AI? Paste the prompt in workshop/step-1-read-reply.md
-            return null
+            // DONE (1.1) Find the first '{' and the last '}', parse what's between.
+            val start = text.indexOf('{')
+            val end = text.lastIndexOf('}')
+            if (start == -1 || end <= start) return null
+            return runCatching { JSONObject(text.substring(start, end + 1)) }.getOrNull()
         }
 
         /**
