@@ -1,0 +1,63 @@
+# Builds both flavors, runs the unit tests and checks Play's 16 KB rule on every push and PR.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: true          # whisper.cpp
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      - name: Cache Whisper model
+        uses: actions/cache@v4
+        with:
+          path: app/src/main/assets/models/whisper-base.bin
+          key: whisper-model-${{ hashFiles('scripts/download-whisper-model.sh') }}
+
+      - name: Download Whisper model
+        run: bash scripts/download-whisper-model.sh
+
+      - name: Unit tests
+        run: ./gradlew :app:testDemoDebugUnitTest
+
+      - name: Build demo (debug) and production (release, unsigned)
+        run: ./gradlew :app:assembleDemoDebug :app:assembleProductionRelease
+
+      - name: Check 16 KB page alignment (Play requirement)
+        run: bash scripts/check-16kb.sh app/build/outputs/apk/production/release/app-production-release-unsigned.apk
+
+      - name: Upload test reports
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: test-reports
+          path: app/build/reports/tests/
+
+      - name: Upload demo APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: ember-demo-debug
+          path: app/build/outputs/apk/demo/debug/*.apk
+          retention-days: 7

@@ -1,0 +1,4 @@
+<resources>
+    <!-- The demo flavor shows a different name so you can tell the two installs apart. -->
+    <string name="app_name">Ember Demo</string>
+</resources>

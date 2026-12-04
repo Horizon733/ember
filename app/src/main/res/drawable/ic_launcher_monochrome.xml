@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Single-colour version for Android 13+ themed icons (the system tints it). Core is cut out of the flame. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <group
+        android:pivotX="54"
+        android:pivotY="54"
+        android:scaleX="1.12"
+        android:scaleY="1.12">
+        <path
+            android:fillColor="#FFFFFFFF"
+            android:fillType="evenOdd"
+            android:pathData="M54,23 C60,32 73,42 73,60 C73,72.5 64.5,82 54,82 C43.5,82 35,72.5 35,60 C35,51 39.5,45 44,40 C44.5,46.5 47.5,50 51.5,51 C49.5,43 50,32 54,23 Z M54,55 C58.5,60 63,63.5 63,70 C63,75.5 59,79 54,79 C49,79 45,75.5 45,70 C45,64.5 50,61 54,55 Z" />
+        <path
+            android:fillColor="#FFFFFFFF"
+            android:pathData="M75,25 Q76,32.5 83,33.5 Q76,34.5 75,42 Q74,34.5 67,33.5 Q74,32.5 75,25 Z" />
+    </group>
+</vector>
