@@ -35,3 +35,6 @@ app/src/main/assets/models/*.bin
 keystore.properties
 *.jks
 *.keystore
+
+# GitHub: keep CI, but don't push Dependabot config
+.github/dependabot.yml
