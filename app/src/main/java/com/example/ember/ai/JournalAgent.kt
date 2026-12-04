@@ -105,21 +105,49 @@ class JournalAgent @Inject constructor(
                 try {
                     var message = goal
                     repeat(MAX_STEPS) {
-                        // TODO (3.1) Ask: reply = conversation.ask(message), json = parseJson(reply).
-                        //            json is null? Nudge once with "Reply with only the JSON object."
-                        //            and parse again.
-                        // TODO (3.2) Done: json is null, has a non-blank "answer", or has no "tool"?
-                        //            emit(AgentEvent.Answer(checkClaims(answer or reply, actionResults)))
-                        //            and return@withConversation.
-                        // TODO (3.3) Tool: name = "tool", args = "args" (or an empty JSONObject).
-                        //            - name not in visibleTools(allowActions)? Tell the model the tool isn't
-                        //              available and return@repeat.
-                        //            - same "$name $args" already in callsMade? It's looping: emit the joined
-                        //              actionResults (or NO_CHANGE) and return@withConversation.
-                        //            - result = callTool(name, args). For "add_" tools add it to actionResults,
-                        //              and if stopAfterFirstAction emit it as the answer and return.
-                        //            - next message = "Tool result for $name:\n$result"   (≈ 30 lines in total)
-                        //            Using AI? Paste the prompt in workshop/step-3-agent-loop.md
+                        // DONE (3.1) Ask the model and read its JSON.
+                        var reply = conversation.ask(message)
+                        var json = parseJson(reply)
+
+                        // Small models sometimes slip into plain chat. Nudge once to get JSON back.
+                        if (json == null) {
+                            reply = conversation.ask("Reply with only the JSON object.")
+                            json = parseJson(reply)
+                        }
+
+                        // DONE (3.2) The model is done → check its claims, emit the answer and stop.
+                        val answer = json?.optString("answer").orEmpty()
+                        if (json == null || answer.isNotBlank() || !json.has("tool")) {
+                            emit(AgentEvent.Answer(checkClaims(answer.ifBlank { reply }, actionResults)))
+                            return@withConversation
+                        }
+
+                        // DONE (3.3) The model wants a tool → run it and feed the result back.
+                        val name = json.optString("tool")
+                        if (name !in visibleTools(allowActions).map { it.name }) {
+                            // Guard: the model asked for a tool it wasn't offered (e.g. add_task on a question).
+                            message = """That tool isn't available here. Reply with {"answer": "..."} using only the facts above."""
+                            return@repeat
+                        }
+                        val args = json.optJSONObject("args") ?: JSONObject()
+
+                        // Guard: the exact same call again means the model is stuck in a loop → stop.
+                        if (!callsMade.add("$name $args")) {
+                            emit(AgentEvent.Answer(actionResults.joinToString("\n").ifBlank { NO_CHANGE }))
+                            return@withConversation
+                        }
+
+                        val result = callTool(name, args)
+                        if (name.startsWith("add_")) {
+                            actionResults += result
+                            // A direct request is done after one action: confirm with the tool's own words
+                            // (true by construction — no extra model call, nothing to hallucinate).
+                            if (stopAfterFirstAction) {
+                                emit(AgentEvent.Answer(result))
+                                return@withConversation
+                            }
+                        }
+                        message = "Tool result for $name:\n$result"
                     }
                     // Out of steps: report what really happened instead of a guess.
                     emit(AgentEvent.Answer(actionResults.lastOrNull() ?: "I couldn't finish that — try asking more simply."))
