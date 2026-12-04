@@ -126,14 +126,14 @@ class AgentTools @Inject constructor(
             name = "add_reminder",
             description = """add_reminder(title, time): notify the user. Copy the time exactly as the user said it. Example args: {"title": "Take medicine", "time": "tomorrow 9am"}"""
         ) { args ->
-            // TODO (2.1) title = args "title", trimmed. time = whenFrom(args "time").
-            //            time is null? Return "Error: time must include a time of day, like \"tomorrow 9am\" or \"6pm\"."
-            //            time is in the past? Return "Error: that time is in the past."
-            // TODO (2.2) Save Task(title, dueAt = time, isReminder = true, sourceEntryId = currentEntryId)
-            //            with tasks.add(). Return "Reminder set: $title at ${time.format()}",
-            //            or "Reminder already exists: $title" if add() returned false.  (≈ 6 lines)
-            //            Using AI? Paste the prompt in workshop/step-2-add-tool.md
-            "Error: add_reminder isn't built yet."
+            // DONE (2.1) Read the args; code (not the model) checks the time.
+            val title = args.optString("title").trim()
+            val time = whenFrom(args.optString("time"))
+                ?: return@AgentTool "Error: time must include a time of day, like \"tomorrow 9am\" or \"6pm\"."
+            if (time.isBefore(Instant.now())) return@AgentTool "Error: that time is in the past."
+            // DONE (2.2) Save it, and tell the model what really happened.
+            val saved = tasks.add(Task(title = title, dueAt = time, isReminder = true, sourceEntryId = currentEntryId))
+            if (saved) "Reminder set: $title at ${time.format()}" else "Reminder already exists: $title"
         }
     )
 
